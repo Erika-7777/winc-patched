@@ -1,0 +1,103 @@
+diff --git a/crates/winc-app/src/app/input/mouse/click.rs b/crates/winc-app/src/app/input/mouse/click.rs
+index 8780c35..3b02a09 100644
+--- a/crates/winc-app/src/app/input/mouse/click.rs
++++ b/crates/winc-app/src/app/input/mouse/click.rs
+@@ -475,7 +475,14 @@ impl App {
+                 self.focus = Focus::Editor;
+                 self.show_whole_line(line);
+             }
+-            Target::Blame(line) | Target::InlineBlame(line) => self.click_blame(line),
++            Target::Blame(line) => self.click_blame(line),
++            Target::InlineBlame(line) => {
++                if self.link_modifier() {
++                    self.click_blame(line);
++                } else {
++                    self.click_editor(x, y);
++                }
++            }
+             Target::ChangeMark(_) => {
+                 self.click_change_mark(x, y);
+             }
+diff --git a/crates/winc-app/src/app/input/mouse/target.rs b/crates/winc-app/src/app/input/mouse/target.rs
+index f41e6a7..a701823 100644
+--- a/crates/winc-app/src/app/input/mouse/target.rs
++++ b/crates/winc-app/src/app/input/mouse/target.rs
+@@ -1197,7 +1197,7 @@ impl App {
+         let in_text = (self.active_shows_text() && self.layout.text.contains(x, y)
+             || self.over_diff_text(x, y))
+             && x < self.layout.editor.right() - SCROLLBAR_HIT
+-            && matches!(target, Target::Editor);
++            && matches!(target, Target::Editor | Target::InlineBlame(_));
+         // 日志详情中可选择的文字上（不含可点击的提交号和文件）显示文本光标。
+         let in_field = self.field_at(x, y).is_some()
+             || matches!(
+@@ -1282,7 +1282,6 @@ impl App {
+         } else if matches!(
+             self.pointer.hover,
+             Hover::Log(crate::app::git::log::LogTarget::Line(..))
+-                | Hover::InlineBlame(_)
+                 | Hover::TerminalBlock(_)
+                 | Hover::Diff(crate::app::DiffTarget::Sticky(..))
+                 | Hover::MarkdownLink(_)
+@@ -1291,7 +1290,8 @@ impl App {
+                     crate::app::preview::markdown::TocTarget::Heading(_)
+                         | crate::app::preview::markdown::TocTarget::Pin
+                 )
+-        ) || self.terminal.link.is_some()
++        ) || (matches!(self.pointer.hover, Hover::InlineBlame(_)) && self.link_modifier())
++            || self.terminal.link.is_some()
+             || self.pointer.link.is_some()
+             || matches!(target, Target::Panel(Hover::Panel(PanelButton::OpenFolder)))
+         {
+diff --git a/crates/winc-app/src/app/lifecycle/events.rs b/crates/winc-app/src/app/lifecycle/events.rs
+index 545c982..2915544 100644
+--- a/crates/winc-app/src/app/lifecycle/events.rs
++++ b/crates/winc-app/src/app/lifecycle/events.rs
+@@ -409,8 +409,10 @@ impl ApplicationHandler<UserEvent> for App {
+                 }
+                 self.update_text_link();
+                 self.tab_switch_modifiers();
+-                // 拖动文字时按下、松开复制键，指针在移动与复制之间切换。
+-                if self.text_drop().is_some() {
++                // 拖动文字或悬停在行尾追溯上时按下、松开修饰键，及时更新指针样式。
++                if self.text_drop().is_some()
++                    || matches!(self.pointer.hover, Hover::InlineBlame(_))
++                {
+                     self.update_cursor_icon();
+                 }
+                 // 按住 `⌥` 时分支选择器中的「拉取」变为「拉取并变基」，提交按钮变为「提交并推送」。
+diff --git a/crates/winc-app/src/app/snapshot/git/blame.rs b/crates/winc-app/src/app/snapshot/git/blame.rs
+index 317a694..69f8c5b 100644
+--- a/crates/winc-app/src/app/snapshot/git/blame.rs
++++ b/crates/winc-app/src/app/snapshot/git/blame.rs
+@@ -305,7 +305,7 @@ fn inline_blame_hover_shows_full_commit_and_click_opens_log() {
+     let cy = rect.y + rect.h / 2.0;
+     assert_eq!(app.hover_at(cx, cy), Hover::InlineBlame(1));
+     app.on_mouse_move(cx, cy);
+-    assert_eq!(app.pointer.cursor_icon, winit::window::CursorIcon::Pointer);
++    assert_eq!(app.pointer.cursor_icon, winit::window::CursorIcon::Text);
+     paint(&mut app);
+ 
+     let commit = app.blame_commit(1).expect("该行有提交");
+@@ -324,8 +324,20 @@ fn inline_blame_hover_shows_full_commit_and_click_opens_log() {
+     let rel = crate::app::git::blame::blame_time(&commit, now);
+     assert!(tip.contains(&rel), "{tip}");
+ 
+-    // 点击标注跳转到日志并选中该提交。
++    // 未按修饰键直接点击标注不会跳转到日志，按普通编辑区点击处理。
++    click(&mut app, (cx, cy));
++    assert!(!app.log_active());
++
++    // 按住 Ctrl（macOS 为 ⌘）悬停时显示手型光标，点击后跳转到日志并选中该提交。
++    app.pointer.modifiers = if cfg!(target_os = "macos") {
++        winit::keyboard::ModifiersState::SUPER
++    } else {
++        winit::keyboard::ModifiersState::CONTROL
++    };
++    app.update_cursor_icon();
++    assert_eq!(app.pointer.cursor_icon, winit::window::CursorIcon::Pointer);
+     click(&mut app, (cx, cy));
++    app.pointer.modifiers = winit::keyboard::ModifiersState::empty();
+     assert!(app.log_active());
+     let view = app.editor.active().unwrap().log.as_deref().unwrap();
+     assert_eq!(view.selected_oid(), Some(commit.oid.as_str()));

@@ -1,0 +1,262 @@
+name: Auto Build Patched Winc
+
+on:
+  schedule:
+    # 每天 UTC 02:00（北京时间 10:00）检查一次上游最新 Release
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '指定上游 Release tag（留空则自动获取最新 Release）'
+        required: false
+        default: ''
+      force:
+        description: '即使本仓库已有同名 Release 也强制重新构建'
+        type: boolean
+        required: false
+        default: false
+  push:
+    paths:
+      - 'patches/**'
+      - '.github/workflows/build-patched-winc.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-patched-winc
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Check upstream latest release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          if [[ -n "$INPUT_TAG" ]]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$(gh api repos/DEEIX-AI/winc/releases/latest --jq .tag_name)"
+          fi
+          echo "Upstream tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          if [[ "$FORCE" == "true" || "${{ github.event_name }}" == "push" ]]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if gh api "repos/${{ github.repository }}/releases/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists in ${{ github.repository }}, skipping build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New upstream release ${TAG} detected, triggering build."
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-windows:
+    needs: check-upstream
+    if: needs.check-upstream.outputs.should_build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+      TARGET: x86_64-pc-windows-msvc
+      UPSTREAM_TAG: ${{ needs.check-upstream.outputs.tag }}
+    steps:
+      - name: Checkout patch repository
+        uses: actions/checkout@v4
+
+      - name: Clone upstream Winc at release tag
+        shell: bash
+        run: |
+          git clone -c core.longpaths=true --depth 1 --branch "$UPSTREAM_TAG" \
+            https://github.com/DEEIX-AI/winc.git winc-upstream
+
+      - name: Apply inline-blame Ctrl+Click patch
+        shell: bash
+        run: |
+          git -C winc-upstream apply --check "$PWD/patches/0001-inline-blame-require-ctrl-click.patch"
+          git -C winc-upstream apply "$PWD/patches/0001-inline-blame-require-ctrl-click.patch"
+          git -C winc-upstream status -s
+
+      - name: Read version and Rust toolchain from upstream
+        id: meta
+        shell: bash
+        run: |
+          version="$(node winc-upstream/release/common/version.mjs | tr -d '\r\n')"
+          [[ -n "$version" ]] || { echo "::error::Failed to read VERSION"; exit 1; }
+          toolchain="$(sed -n 's/^channel = "\(.*\)"$/\1/p' winc-upstream/rust-toolchain.toml)"
+          [[ -n "$toolchain" ]] || { echo "::error::rust-toolchain.toml names no channel"; exit 1; }
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "toolchain=${toolchain}" >> "$GITHUB_OUTPUT"
+          echo "WINC_VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Configure self-hosted auto-update channel
+        shell: bash
+        env:
+          WINC_UPDATE_PRIVATE_KEY: ${{ secrets.WINC_UPDATE_PRIVATE_KEY }}
+        run: |
+          if [[ -z "${WINC_UPDATE_PRIVATE_KEY:-}" ]]; then
+            echo "::warning::WINC_UPDATE_PRIVATE_KEY is not set; building without auto-update."
+            exit 0
+          fi
+          pub_key="$(node --input-type=module -e '
+            import { signingKey, publicKey } from "./winc-upstream/release/common/update-signing.mjs";
+            process.stdout.write(publicKey(signingKey()));
+          ')"
+          echo "WINC_UPDATE_CHANNELS=github=https://github.com/${{ github.repository }}/releases/latest/download" >> "$GITHUB_ENV"
+          echo "WINC_UPDATE_PUBLIC_KEY=${pub_key}" >> "$GITHUB_ENV"
+          echo "Auto-update enabled for https://github.com/${{ github.repository }}/releases/latest/download"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        id: rust
+        with:
+          toolchain: ${{ steps.meta.outputs.toolchain }}
+          targets: ${{ env.TARGET }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: winc-upstream -> target
+
+      - name: Build Winc, winc-pty and icons
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.rust.outputs.name }}
+        run: |
+          cd winc-upstream
+          cargo build --release --locked --target "$TARGET" -p winc -p winc-pty
+          cargo xtask icons "target/$TARGET/release/bundle/icons"
+
+      - name: Download upstream portable archive for auxiliary runtime binaries
+        shell: pwsh
+        run: |
+          $url = "https://github.com/DEEIX-AI/winc/releases/download/$env:UPSTREAM_TAG/Winc-$env:WINC_VERSION-windows-x64-portable.zip"
+          Write-Host "Downloading auxiliary binaries from $url"
+          Invoke-WebRequest -Uri $url -OutFile "upstream-portable.zip"
+          Expand-Archive -Path "upstream-portable.zip" -DestinationPath "upstream-portable" -Force
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis --version=3.11 --allow-downgrade --yes --no-progress
+
+      - name: Package NSIS installer and portable archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Resolve-Path "winc-upstream").Path
+          $release = "$root/target/$env:TARGET/release"
+          $bundle = "$release/bundle"
+          $stage = "$bundle/stage"
+          $version = $env:WINC_VERSION
+          $stem = "Winc-$version-windows-x64"
+
+          New-Item -ItemType Directory -Force -Path $stage, "$stage/bin", "$stage/icons", "$stage/nsis", "dist" | Out-Null
+
+          # 复制上游便携包里的辅助组件（conpty.dll、OpenConsole.exe、winc-watch、winc-server-* 等）
+          Copy-Item "upstream-portable/*" $stage -Recurse -Force
+          Remove-Item "$stage/data" -Recurse -Force -ErrorAction SilentlyContinue
+
+          # 用刚编译的带补丁主程序、winc-pty 和图标覆盖
+          Copy-Item "$release/winc.exe" "$stage/winc.exe" -Force
+          Copy-Item "$release/winc-pty.exe" "$stage/winc-pty.exe" -Force
+          Copy-Item "$root/LICENSE", "$root/NOTICE", "$bundle/icons/winc.ico" $stage -Force
+          Copy-Item "$root/release/windows/path.ps1" $stage -Force
+          Copy-Item "$root/release/windows/icons/*.ico" "$stage/icons" -Force
+
+          $launcher = [IO.File]::ReadAllText("$root/release/windows/winc").Replace("`r`n", "`n")
+          [IO.File]::WriteAllText("$stage/bin/winc", $launcher, (New-Object Text.UTF8Encoding $false))
+          Copy-Item "$root/release/windows/winc.cmd" "$stage/bin/winc.cmd" -Force
+
+          # 写入 NSIS 安装标记，启用 Winc 应用内自动更新
+          [IO.File]::WriteAllText("$stage/nsis/winc-installation", "nsis`n")
+
+          # 生成 NSIS 安装包
+          $makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          $parts = ($version -split '[-+]')[0].Split('.')
+          $numericVersion = (($parts + @('0', '0', '0', '0'))[0..3] -join '.')
+          $nsisOut = (Join-Path (Resolve-Path "dist").Path "$stem-setup.exe")
+          & $makensis '/V2' '/INPUTCHARSET' 'UTF8' "/DVERSION=$version" "/DVIVERSION=$numericVersion" "/DSOURCE=$stage" "/DOUT_FILE=$nsisOut" "$root/release/windows/installer.nsi"
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed with $LASTEXITCODE" }
+
+          # 单文件 winc.exe
+          Copy-Item "$release/winc.exe" "dist/winc.exe" -Force
+
+          # 完整便携包（不含 nsis 标记）
+          $portableStage = "$bundle/portable-stage"
+          New-Item -ItemType Directory -Force -Path $portableStage, "$portableStage/data" | Out-Null
+          Copy-Item "$stage/*" $portableStage -Recurse -Force
+          Remove-Item "$portableStage/nsis", "$portableStage/icons", "$portableStage/path.ps1" -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item "$root/release/windows/portable-data-readme.txt" "$portableStage/data/README.txt" -Force
+          Compress-Archive -Path "$portableStage/*" -DestinationPath "dist/$stem-patched-portable.zip" -Force
+
+      - name: Generate and sign appcast-windows.xml
+        if: env.WINC_UPDATE_PUBLIC_KEY != ''
+        shell: bash
+        env:
+          WINC_UPDATE_PRIVATE_KEY: ${{ secrets.WINC_UPDATE_PRIVATE_KEY }}
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, statSync, writeFileSync } from "node:fs";
+            import { signingKey, signBytes, signFeed, verifyFeed, verificationKey, publicKey } from "./winc-upstream/release/common/update-signing.mjs";
+
+            const version = process.env.WINC_VERSION;
+            const tag = process.env.UPSTREAM_TAG;
+            const repo = process.env.REPO;
+            const fileName = `Winc-${version}-windows-x64-setup.exe`;
+            const filePath = `dist/${fileName}`;
+            const key = signingKey();
+            const sig = signBytes(readFileSync(filePath), key);
+            const size = statSync(filePath).size;
+            const url = `https://github.com/${repo}/releases/download/${tag}/${encodeURIComponent(fileName)}`;
+
+            const xml = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">\n  <channel>\n    <title>winc</title>\n    <item>\n      <title>${version}</title>\n      <sparkle:version>${version}</sparkle:version>\n      <sparkle:shortVersionString>${version}</sparkle:shortVersionString>\n      <enclosure url="${url}" length="${size}" type="application/octet-stream" sparkle:os="windows" arch="x86_64" installer="nsis" sparkle:edSignature="${sig}"/>\n    </item>\n  </channel>\n</rss>\n`;
+            const feed = signFeed(xml, key);
+            if (!verifyFeed(feed, verificationKey(publicKey(key)))) {
+              throw new Error("Invalid appcast signature");
+            }
+            writeFileSync("dist/appcast-windows.xml", feed);
+            console.log("Signed dist/appcast-windows.xml ->", url);
+          '
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: winc-${{ needs.check-upstream.outputs.tag }}-windows-x64-patched
+          path: dist/*
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="基于上游 [DEEIX-AI/winc ${UPSTREAM_TAG}](https://github.com/DEEIX-AI/winc/releases/tag/${UPSTREAM_TAG}) 自动应用补丁构建。
+
+          ### 包含补丁
+          - \`0001-inline-blame-require-ctrl-click.patch\`：当前行追溯改为按住 \`Ctrl + 左键\`（macOS 为 \`⌘ + 左键\`）才跳转 Git 日志，普通左键点击按编辑区定位光标处理。
+
+          ### 附件说明
+          - \`Winc-${WINC_VERSION}-windows-x64-setup.exe\`：**推荐下载安装**。安装后 Winc 内置自动更新会直接检查本仓库的最新 Release 并自动升级到带补丁的新版本。
+          - \`Winc-${WINC_VERSION}-windows-x64-patched-portable.zip\`：完整便携包，解压即可运行。
+          - \`winc.exe\`：单文件主程序。
+          - \`appcast-windows.xml\`：应用内自动更新签名清单。"
+
+          if gh release view "$UPSTREAM_TAG" >/dev/null 2>&1; then
+            gh release upload "$UPSTREAM_TAG" dist/* --clobber
+            gh release edit "$UPSTREAM_TAG" --notes "$NOTES"
+          else
+            gh release create "$UPSTREAM_TAG" dist/* \
+              --title "Winc ${UPSTREAM_TAG} (Patched)" \
+              --notes "$NOTES"
+          fi
