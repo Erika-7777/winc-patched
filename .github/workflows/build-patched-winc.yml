@@ -81,11 +81,14 @@ jobs:
           git clone -c core.longpaths=true --depth 1 --branch "$UPSTREAM_TAG" \
             https://github.com/DEEIX-AI/winc.git winc-upstream
 
-      - name: Apply inline-blame Ctrl+Click patch
+      - name: Apply patches
         shell: bash
         run: |
-          git -C winc-upstream apply --check "$PWD/patches/0001-inline-blame-require-ctrl-click.patch"
-          git -C winc-upstream apply "$PWD/patches/0001-inline-blame-require-ctrl-click.patch"
+          for patch in "$PWD"/patches/*.patch; do
+            echo "Applying $(basename "$patch")..."
+            git -C winc-upstream apply --check "$patch"
+            git -C winc-upstream apply "$patch"
+          done
           git -C winc-upstream status -s
 
       - name: Read version and Rust toolchain from upstream
@@ -245,6 +248,7 @@ jobs:
 
           ### 包含补丁
           - \`0001-inline-blame-require-ctrl-click.patch\`：当前行追溯改为按住 \`Ctrl + 左键\`（macOS 为 \`⌘ + 左键\`）才跳转 Git 日志，普通左键点击按编辑区定位光标处理。
+          - \`0002-multiline-tab-bar.patch\`：顶部文件标签页支持多行自动换行显示（最多 6 行且不超过编辑区高度的 40%，超出时在最后一行右端显示「⌄」列表按钮）。
 
           ### 附件说明
           - \`Winc-${WINC_VERSION}-windows-x64-setup.exe\`：**推荐下载安装**。安装后 Winc 内置自动更新会直接检查本仓库的最新 Release 并自动升级到带补丁的新版本。

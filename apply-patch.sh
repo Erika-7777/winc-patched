@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PATCH_FILE="${SCRIPT_DIR}/patches/0001-inline-blame-require-ctrl-click.patch"
+shopt -s nullglob
+PATCH_FILES=("${SCRIPT_DIR}"/patches/*.patch)
 
 WINC_DIR="${1:-./winc-upstream}"
 BRANCH="${WINC_BRANCH:-dev}"
@@ -17,8 +18,8 @@ for arg in "${@:2}"; do
   esac
 done
 
-if [[ ! -f "$PATCH_FILE" ]]; then
-  echo "未找到补丁文件: $PATCH_FILE" >&2
+if [[ ${#PATCH_FILES[@]} -eq 0 ]]; then
+  echo "未找到任何补丁文件" >&2
   exit 1
 fi
 
@@ -32,15 +33,22 @@ if [[ ! -d "$WINC_DIR" ]]; then
 fi
 
 if [[ "$DO_REVERT" -eq 1 ]]; then
-  git -C "$WINC_DIR" apply --reverse --check "$PATCH_FILE"
-  git -C "$WINC_DIR" apply --reverse "$PATCH_FILE"
-  echo "补丁已回滚。"
+  for ((i=${#PATCH_FILES[@]}-1; i>=0; i--)); do
+    patch="${PATCH_FILES[$i]}"
+    echo "正在回滚补丁: $(basename "$patch") ..."
+    git -C "$WINC_DIR" apply --reverse --check "$patch"
+    git -C "$WINC_DIR" apply --reverse "$patch"
+  done
+  echo "全部补丁已回滚。"
   exit 0
 fi
 
-git -C "$WINC_DIR" apply --check "$PATCH_FILE"
-git -C "$WINC_DIR" apply "$PATCH_FILE"
-echo "补丁应用成功！"
+for patch in "${PATCH_FILES[@]}"; do
+  echo "正在应用补丁: $(basename "$patch") ..."
+  git -C "$WINC_DIR" apply --check "$patch"
+  git -C "$WINC_DIR" apply "$patch"
+done
+echo "全部补丁应用成功！"
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
   echo "正在构建 Winc (release)..."

@@ -1,0 +1,355 @@
+diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
+index df83f69..0e127a7 100644
+--- a/crates/winc-app/src/app/input/mouse/drag.rs
++++ b/crates/winc-app/src/app/input/mouse/drag.rs
+@@ -41,7 +41,7 @@ impl App {
+         }
+ 
+         // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
+-        if y >= TOP_BAR_END && self.tabs.width_lock.take().is_some() {
++        if y >= self.layout.top_bar.bottom() && self.tabs.width_lock.take().is_some() {
+             self.request_redraw();
+         }
+ 
+diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
+index 200f255..38998f4 100644
+--- a/crates/winc-app/src/app/lifecycle/window.rs
++++ b/crates/winc-app/src/app/lifecycle/window.rs
+@@ -408,6 +408,7 @@ impl App {
+         self.place_window_controls();
+         self.place_panes();
+         self.place_editor_parts();
++        self.apply_multiline_tabs();
+         // 依附于触发位置的浮层在终端、窗格都排好以后再放。
+         self.place_places();
+         self.place_git_picker();
+@@ -454,13 +455,58 @@ impl App {
+         let bar = l.tabs;
+         l.terminal_return = Rect::new(
+             bar.right() - BUTTON,
+-            bar.y + (bar.h - BUTTON) / 2.0,
++            bar.y + (TOP_BAR - BUTTON) / 2.0,
+             BUTTON,
+             BUTTON,
+         );
+         l.tabs.w -= BUTTON + TAB_GAP;
+     }
+ 
++    /// 根据多行标签栏的实际行数扩展顶栏高度，并顺推下方的编辑区及浮层。
++    fn apply_multiline_tabs(&mut self) {
++        if self.editor.panes.is_split() {
++            return;
++        }
++        let rows = self.tabs.rows.max(1).min(TAB_MAX_ROWS);
++        if rows <= 1 {
++            return;
++        }
++        let l = &mut self.layout;
++        let max_extra = (l.editor.h * 0.4).floor().max(0.0);
++        let max_rows = (max_extra / TAB_ROW_STEP).floor() as usize + 1;
++        let rows = rows.min(max_rows.max(1));
++        let extra = (rows - 1) as f32 * TAB_ROW_STEP;
++        if extra <= 0.0 {
++            return;
++        }
++        l.top_bar.h += extra;
++        l.tabs.h += extra;
++        l.editor.y += extra;
++        l.editor.h = (l.editor.h - extra).max(0.0);
++        l.gutter.y += extra;
++        l.gutter.h = (l.gutter.h - extra).max(0.0);
++        l.text.y += extra;
++        l.text.h = (l.text.h - extra).max(0.0);
++        if l.minimap.h > 0.0 {
++            l.minimap.y += extra;
++            l.minimap.h = (l.minimap.h - extra).max(0.0);
++        }
++        if l.split.h > 0.0 {
++            l.split.y += extra;
++            l.split.h = (l.split.h - extra).max(0.0);
++        }
++        if l.split_divider.h > 0.0 {
++            l.split_divider.y += extra;
++            l.split_divider.h = (l.split_divider.h - extra).max(0.0);
++        }
++        if l.search.h > 0.0 {
++            l.search.y += extra;
++        }
++        if l.picker.h > 0.0 {
++            l.picker.y += extra;
++        }
++    }
++
+     /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
+     /// 让出这一块。
+     ///
+@@ -478,7 +524,7 @@ impl App {
+         let (tabs, w) = (l.tabs, full * share);
+         l.preview = Rect::new(
+             tabs.right() - w,
+-            tabs.y + (tabs.h - BUTTON) / 2.0,
++            tabs.y + (TOP_BAR - BUTTON) / 2.0,
+             w,
+             BUTTON,
+         );
+@@ -512,7 +558,7 @@ impl App {
+         l.tabs.w -= (BUTTON + TAB_GAP) * share;
+         Rect::new(
+             tabs.right() - w,
+-            tabs.y + (tabs.h - BUTTON) / 2.0,
++            tabs.y + (TOP_BAR - BUTTON) / 2.0,
+             w,
+             BUTTON,
+         )
+diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
+index 1816c92..e2b3eb4 100644
+--- a/crates/winc-app/src/app/workspace/files.rs
++++ b/crates/winc-app/src/app/workspace/files.rs
+@@ -75,6 +75,8 @@ pub struct TabBar {
+     pub content: f32,
+     /// 每个标签的宽度（逻辑像素），顺序与标签一致。
+     pub widths: Vec<f32>,
++    /// 多行标签栏当前显示的行数（0 视为 1）。
++    pub rows: usize,
+     /// 用鼠标关闭标签时锁定的宽度：关掉的标签的下标和宽度。
+     ///
+     /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
+diff --git a/crates/winc-app/src/theme.rs b/crates/winc-app/src/theme.rs
+index d6497d4..0fce601 100644
+--- a/crates/winc-app/src/theme.rs
++++ b/crates/winc-app/src/theme.rs
+@@ -725,6 +725,12 @@ pub const TREE_INDENT: f32 = 16.0;
+ pub const TAB_HEIGHT: f32 = 26.0;
+ /// 标签之间的间距。
+ pub const TAB_GAP: f32 = 4.0;
++/// 多行标签栏的行间距。
++pub const TAB_ROW_GAP: f32 = 4.0;
++/// 多行标签栏相邻两行的步长。
++pub const TAB_ROW_STEP: f32 = TAB_HEIGHT + TAB_ROW_GAP;
++/// 多行标签栏最多显示的行数。
++pub const TAB_MAX_ROWS: usize = 6;
+ /// 第一个文件标签离标签栏左边的距离（逻辑像素），与标签上下的留白相同。
+ pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
+ /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
+diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
+index 4500a44..b1d940b 100644
+--- a/crates/winc-app/src/view/workspace/top_bar.rs
++++ b/crates/winc-app/src/view/workspace/top_bar.rs
+@@ -200,6 +200,10 @@ fn tab_width_limit(app: &App) -> f32 {
+ /// 放不下时可以横向滚动，被裁掉的一端渐隐，新建按钮和列出全部标签的「⌄」固定在右端。
+ /// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
+ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
++    if !app.editor.panes.is_split() && app.layout.tabs.w > 0.0 {
++        draw_tabs_multiline(app, frame);
++        return;
++    }
+     let area = app.layout.tabs;
+     let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
+     let button_y = area.y + (area.h - BUTTON) / 2.0;
+@@ -445,6 +449,206 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+     draw_terminal_return(app, frame);
+ }
+ 
++/// 多行模式绘制标签栏：按可用宽度自动换行，最多显示 `TAB_MAX_ROWS` 行（且不超过编辑区高度的 40%）。
++///
++/// 行数变化时更新 `app.tabs.rows` 并在本帧结束后触发 `relayout()` 与重绘；超出最大行数时在
++/// 最后一行右端显示「⌄」按钮列出全部标签。
++fn draw_tabs_multiline(app: &mut App, frame: &mut Frame<'_>) {
++    let area = app.layout.tabs;
++    let button_offset = (TOP_BAR - BUTTON) / 2.0;
++
++    app.note_opened_tabs();
++    let mut labels = tab_labels(app, frame);
++    let grow: Vec<f32> = app
++        .editor
++        .tabs()
++        .iter()
++        .map(|d| app.tab_grow(d.id))
++        .collect();
++    for (label, &g) in labels.iter_mut().zip(&grow) {
++        if g < 1.0 {
++            label.width *= g;
++        }
++    }
++
++    let available_h = (app.layout.editor.bottom() - app.layout.top_bar.y).max(TOP_BAR);
++    let max_rows = (((available_h * 0.4 - TOP_BAR).max(0.0) / TAB_ROW_STEP).floor() as usize + 1)
++        .clamp(1, TAB_MAX_ROWS);
++
++    // 贪心按行排布每个标签，记录 `(row, x_offset, width)`。
++    let mut positions: Vec<(usize, f32, f32)> = Vec::with_capacity(labels.len());
++    let mut row = 0usize;
++    let mut x = 0.0f32;
++    for label in &labels {
++        let w = label.width.min(area.w);
++        if x > 0.0 && x + w > area.w {
++            row += 1;
++            x = 0.0;
++        }
++        positions.push((row, x, w));
++        x += w + TAB_GAP;
++    }
++
++    let (new_row, new_x) = if x + BUTTON <= area.w {
++        (row, x)
++    } else {
++        (row + 1, 0.0)
++    };
++    let total_rows = (new_row + 1).max(1);
++    let overflow = total_rows > max_rows;
++    let shown_rows = total_rows.min(max_rows);
++
++    let last_row_btn_y = area.y + button_offset + (shown_rows - 1) as f32 * TAB_ROW_STEP;
++    let (list, new_tab, last_row_limit) = if overflow {
++        let list_rect = Rect::new(area.right() - BUTTON, last_row_btn_y, BUTTON, BUTTON);
++        let new_rect = Rect::new(
++            (list_rect.x - TAB_LIST_GAP - BUTTON).max(area.x),
++            last_row_btn_y,
++            BUTTON,
++            BUTTON,
++        );
++        let limit = (new_rect.x - 6.0 - area.x).max(0.0);
++        (Some(list_rect), new_rect, limit)
++    } else {
++        let new_rect = Rect::new(
++            area.x + new_x,
++            area.y + button_offset + new_row as f32 * TAB_ROW_STEP,
++            BUTTON,
++            BUTTON,
++        );
++        (None, new_rect, area.w)
++    };
++
++    let relayout_needed = app.tabs.rows.max(1) != shown_rows;
++    {
++        let tabs = &mut app.tabs;
++        tabs.rows = shown_rows;
++        tabs.view = area;
++        tabs.new_tab = new_tab;
++        tabs.list = list;
++        tabs.content = x;
++        tabs.scroll = 0.0;
++        tabs.widths.clear();
++        tabs.widths.extend(labels.iter().map(|l| l.width));
++        if let Some(active) = app.editor.active
++            && grow[active] >= 1.0
++        {
++            tabs.revealed = Some(app.editor.documents[active].id);
++        }
++    }
++
++    let dragged = app.dragged_tab();
++    let mut hits = std::mem::take(&mut app.hits.tabs);
++    hits.clear();
++    let hovered = match app.pointer.hover {
++        Hover::Tab(index, _) => Some(index),
++        _ => None,
++    };
++    let plain = |index: usize| {
++        Some(index) != app.editor.active
++            && Some(index) != hovered
++            && dragged.is_none_or(|(id, _)| id != app.editor.documents[index].id)
++    };
++    let mut lifted: Option<(usize, usize, f32)> = None;
++
++    for (index, ((doc, label), &(r, rx, rw))) in app
++        .editor
++        .tabs()
++        .iter()
++        .zip(&labels)
++        .zip(&positions)
++        .enumerate()
++    {
++        if r >= shown_rows {
++            continue;
++        }
++        if overflow && r == shown_rows - 1 && rx + rw > last_row_limit {
++            continue;
++        }
++        let top = area.y + TAB_INSET + r as f32 * TAB_ROW_STEP;
++        let left = match dragged {
++            Some((id, drag_left)) if id == doc.id => {
++                let max_x = (area.right() - rw).max(area.x);
++                lifted = Some((index, r, (area.x + drag_left).clamp(area.x, max_x)));
++                continue;
++            }
++            _ => area.x + rx,
++        };
++        let tab = Rect::new(left, top, rw, TAB_HEIGHT);
++
++        if index > 0 && positions[index - 1].0 == r && plain(index) && plain(index - 1) {
++            let line = Rect::new(
++                left - TAB_GAP / 2.0 - 0.5,
++                top + (TAB_HEIGHT - TAB_DIVIDER) / 2.0,
++                1.0,
++                TAB_DIVIDER,
++            );
++            frame.rect_clipped(line, 0.0, app.palette.tab_divider, area);
++        }
++
++        let g = grow[index];
++        if g < 1.0 {
++            let clip = Rect::new(tab.x, tab.y, tab.w, tab.h).intersect(area);
++            let full = Rect::new(tab.x, tab.y, tab.w / g.max(0.01), tab.h);
++            frame.with_opacity(reveal(g), |frame| {
++                let mut hit = draw_tab(app, frame, index, full, label, clip);
++                hit.tab = tab;
++                hits.push(hit);
++            });
++            continue;
++        }
++        hits.push(draw_tab(app, frame, index, tab, label, area));
++    }
++
++    if let Some((index, r, left)) = lifted {
++        let top = area.y + TAB_INSET + r as f32 * TAB_ROW_STEP;
++        let tab = Rect::new(left, top, labels[index].width.min(area.w), TAB_HEIGHT);
++        hits.push(draw_tab(app, frame, index, tab, &labels[index], area));
++    }
++
++    {
++        let p = &*app.palette;
++        draw_button(
++            frame,
++            p,
++            new_tab,
++            area,
++            app.pointer.hover == Hover::NewTab,
++            app.overlays.menu_button == Some(MenuButton::NewTab),
++        );
++        icons::plus(frame, center(new_tab), 9.0, p.text_muted, area);
++        if let Some(list) = list {
++            let open = app.overlays.menu_button == Some(MenuButton::TabList);
++            let hovered = app.pointer.hover == Hover::TabList;
++            draw_button(frame, p, list, area, hovered, open);
++            let color = if hovered || open {
++                p.text
++            } else {
++                p.text_muted
++            };
++            icons::chevron(
++                frame,
++                center(list),
++                8.0,
++                icons::Direction::Down,
++                color,
++                area,
++            );
++        }
++    }
++
++    app.hits.tabs = hits;
++    draw_preview_button(app, frame);
++    draw_browser_button(app, frame);
++    draw_run_button(app, frame);
++    draw_terminal_return(app, frame);
++
++    if relayout_needed {
++        app.relayout();
++        app.request_redraw();
++    }
++}
++
+ /// 当前标签是终端或日志时，绘制标签栏右端的「移至面板」按钮（`Layout::terminal_return`）。
+ fn draw_terminal_return(app: &App, frame: &mut Frame<'_>) {
+     let button = app.layout.terminal_return;

@@ -1,32 +1,23 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# Winc 补丁：当前行追溯改为 Ctrl+左键跳转 Git 日志
+# Winc 功能补丁集（自动云端构建与更新）
 
-基于 [DEEIX-AI/winc](https://github.com/DEEIX-AI/winc) 编写的源码补丁。
+基于 [DEEIX-AI/winc](https://github.com/DEEIX-AI/winc) 编写的源码补丁与 GitHub Actions 自动构建仓库。
 
-> **说明**：Winc 是纯 Rust 原生编译的桌面编辑器，目前官方没有提供动态插件/扩展加载机制，因此该功能以标准 Git 源码补丁（`.patch`）的形式提供，应用后重新编译即可生效。
+> **说明**：Winc 是纯 Rust 原生编译的桌面编辑器，目前官方没有提供动态插件/扩展加载机制，因此通过标准 Git 源码补丁（`.patch`）配合 GitHub Actions 自动跟进上游 Release 编译与发布。
 
-## 行为变更
+## 包含的功能补丁
 
-| 操作 | 修改前 | 修改后 |
-| --- | --- | --- |
-| 鼠标悬停在行尾当前行追溯 | 显示完整提交说明提示，光标为手型 | 仍显示完整提交说明提示，未按修饰键时保持文本光标 |
-| 普通左键点击行尾当前行追溯 | 直接跳转到 Git 日志 | 按普通编辑区点击处理（定位光标/拖选文本），不再误跳转 |
-| 按住 `Ctrl`（macOS 为 `⌘`）悬停 | 手型光标 | 立即切换为手型光标 |
-| 按住 `Ctrl`（macOS 为 `⌘`）+ 左键点击 | 跳转到 Git 日志 | 跳转到 Git 日志并定位到该提交 |
+### 1. 当前行追溯改为 `Ctrl + 左键` 跳转 Git 日志
+- 补丁：[patches/0001-inline-blame-require-ctrl-click.patch](patches/0001-inline-blame-require-ctrl-click.patch)
+- 鼠标悬停在行尾当前行追溯时仍显示完整提交说明提示，但未按修饰键时保持文本光标，直接左键点击按普通编辑区定位光标/选区处理，不再误跳 Git 日志。
+- 按住 `Ctrl`（macOS 为 `⌘`）悬停时即时切换为手型光标，左键点击即可跳转到 Git 日志并选中该提交。
 
-> 左侧独立的「逐行追溯」栏（`Target::Blame`）行为保持不变，仍可直接单击跳转。
-
-## 补丁文件
-
-- [patches/0001-inline-blame-require-ctrl-click.patch](patches/0001-inline-blame-require-ctrl-click.patch)
-
-已验证在 `DEEIX-AI/winc` 的 `dev` 和 `main` 分支上均可零冲突应用，涉及文件：
-
-1. `crates/winc-app/src/app/input/mouse/click.rs`：`Target::InlineBlame` 仅在 `self.link_modifier()` 按下时调用 `self.click_blame(line)`，否则回退到 `self.click_editor(x, y)`。
-2. `crates/winc-app/src/app/input/mouse/target.rs`：悬停在 `Hover::InlineBlame` 上仅在按下修饰键时显示 `CursorIcon::Pointer`，未按修饰键时纳入 `in_text` 显示 `CursorIcon::Text`。
-3. `crates/winc-app/src/app/lifecycle/events.rs`：`WindowEvent::ModifiersChanged` 在鼠标悬停于 `Hover::InlineBlame` 时即时刷新光标图标。
-4. `crates/winc-app/src/app/snapshot/git/blame.rs`：更新 `inline_blame_hover_shows_full_commit_and_click_opens_log` 单元测试，覆盖无修饰键点击与修饰键点击两种路径。
+### 2. 顶部文件标签页多行显示
+- 补丁：[patches/0002-multiline-tab-bar.patch](patches/0002-multiline-tab-bar.patch)
+- 打开多个文件时，顶部标签栏按可用宽度自动换行显示，不再依赖横向滚动隐藏标签。
+- 顶栏高度随行数自动扩展并顺推下方编辑区与浮层，右侧工具按钮和窗口控制按钮保持对齐在第一行。
+- 最多显示 6 行（且不超过编辑区高度的 40%），超出上限时在最后一行右端自动出现「⌄」按钮列出全部标签；分屏模式下自动保持原有单行排布避免遮挡。
 
 ## 使用方法
 
