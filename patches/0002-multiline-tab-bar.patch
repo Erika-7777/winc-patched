@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index df83f69..0e127a7 100644
+index 108a6d7..d525cad 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
-@@ -41,7 +41,7 @@ impl App {
+@@ -42,7 +42,7 @@ impl App {
          }
  
          // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
@@ -12,18 +12,18 @@ index df83f69..0e127a7 100644
          }
  
 diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index 200f255..38998f4 100644
+index 7d334f5..5a05fb3 100644
 --- a/crates/winc-app/src/app/lifecycle/window.rs
 +++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -408,6 +408,7 @@ impl App {
-         self.place_window_controls();
-         self.place_panes();
+@@ -453,6 +453,7 @@ impl App {
+             self.layout.search.y += top;
+         }
          self.place_editor_parts();
 +        self.apply_multiline_tabs();
          // 依附于触发位置的浮层在终端、窗格都排好以后再放。
          self.place_places();
          self.place_git_picker();
-@@ -454,13 +455,58 @@ impl App {
+@@ -500,13 +501,58 @@ impl App {
          let bar = l.tabs;
          l.terminal_return = Rect::new(
              bar.right() - BUTTON,
@@ -83,7 +83,7 @@ index 200f255..38998f4 100644
      /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
      /// 让出这一块。
      ///
-@@ -478,7 +524,7 @@ impl App {
+@@ -524,7 +570,7 @@ impl App {
          let (tabs, w) = (l.tabs, full * share);
          l.preview = Rect::new(
              tabs.right() - w,
@@ -92,7 +92,7 @@ index 200f255..38998f4 100644
              w,
              BUTTON,
          );
-@@ -512,7 +558,7 @@ impl App {
+@@ -558,7 +604,7 @@ impl App {
          l.tabs.w -= (BUTTON + TAB_GAP) * share;
          Rect::new(
              tabs.right() - w,
@@ -102,10 +102,10 @@ index 200f255..38998f4 100644
              BUTTON,
          )
 diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
-index 1816c92..e2b3eb4 100644
+index b55a0de..833a30a 100644
 --- a/crates/winc-app/src/app/workspace/files.rs
 +++ b/crates/winc-app/src/app/workspace/files.rs
-@@ -75,6 +75,8 @@ pub struct TabBar {
+@@ -76,6 +76,8 @@ pub struct TabBar {
      pub content: f32,
      /// 每个标签的宽度（逻辑像素），顺序与标签一致。
      pub widths: Vec<f32>,
@@ -115,10 +115,10 @@ index 1816c92..e2b3eb4 100644
      ///
      /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
 diff --git a/crates/winc-app/src/theme.rs b/crates/winc-app/src/theme.rs
-index d6497d4..0fce601 100644
+index 40643f0..50dd1fc 100644
 --- a/crates/winc-app/src/theme.rs
 +++ b/crates/winc-app/src/theme.rs
-@@ -725,6 +725,12 @@ pub const TREE_INDENT: f32 = 16.0;
+@@ -728,6 +728,12 @@ pub const TREE_INDENT: f32 = 16.0;
  pub const TAB_HEIGHT: f32 = 26.0;
  /// 标签之间的间距。
  pub const TAB_GAP: f32 = 4.0;
@@ -132,21 +132,21 @@ index d6497d4..0fce601 100644
  pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
  /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index 4500a44..b1d940b 100644
+index b21aff8..b644b84 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
-@@ -200,6 +200,10 @@ fn tab_width_limit(app: &App) -> f32 {
- /// 放不下时可以横向滚动，被裁掉的一端渐隐，新建按钮和列出全部标签的「⌄」固定在右端。
- /// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
- fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
-+    if !app.editor.panes.is_split() && app.layout.tabs.w > 0.0 {
+@@ -208,6 +208,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+         (tabs.view, tabs.new_tab, tabs.list) = (Rect::default(), Rect::default(), None);
+         return;
+     }
++    if !app.editor.panes.is_split() {
 +        draw_tabs_multiline(app, frame);
 +        return;
 +    }
-     let area = app.layout.tabs;
      let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
      let button_y = area.y + (area.h - BUTTON) / 2.0;
-@@ -445,6 +449,206 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+ 
+@@ -452,6 +456,206 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
      draw_terminal_return(app, frame);
  }
  

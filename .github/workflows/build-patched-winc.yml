@@ -85,9 +85,21 @@ jobs:
         shell: bash
         run: |
           for patch in "$PWD"/patches/*.patch; do
-            echo "Applying $(basename "$patch")..."
-            git -C winc-upstream apply --check "$patch"
-            git -C winc-upstream apply "$patch"
+            name="$(basename "$patch")"
+            if [[ "$name" == "0001-inline-blame-require-ctrl-click.patch" ]] && \
+               grep -q "Target::InlineBlame(line) if self.command_held()" winc-upstream/crates/winc-app/src/app/input/mouse/click.rs; then
+              echo "Skipping ${name}: upstream already requires primary modifier for inline blame click."
+              continue
+            fi
+            echo "Applying ${name}..."
+            if git -C winc-upstream apply --check "$patch" 2>/dev/null; then
+              git -C winc-upstream apply "$patch"
+            elif git -C winc-upstream apply -C2 --check "$patch" 2>/dev/null; then
+              echo "Applied ${name} with -C2 context tolerance."
+              git -C winc-upstream apply -C2 "$patch"
+            else
+              git -C winc-upstream apply --check "$patch"
+            fi
           done
           git -C winc-upstream status -s
 
