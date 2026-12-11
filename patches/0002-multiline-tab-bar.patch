@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index 108a6d7..d525cad 100644
+index f26fdbd..4010b27 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
-@@ -42,7 +42,7 @@ impl App {
+@@ -64,7 +64,7 @@ impl App {
          }
  
          // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
@@ -12,10 +12,10 @@ index 108a6d7..d525cad 100644
          }
  
 diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index 7d334f5..5a05fb3 100644
+index bc5c6f7..d743c62 100644
 --- a/crates/winc-app/src/app/lifecycle/window.rs
 +++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -453,6 +453,7 @@ impl App {
+@@ -468,6 +468,7 @@ impl App {
              self.layout.search.y += top;
          }
          self.place_editor_parts();
@@ -23,7 +23,7 @@ index 7d334f5..5a05fb3 100644
          // 依附于触发位置的浮层在终端、窗格都排好以后再放。
          self.place_places();
          self.place_git_picker();
-@@ -500,13 +501,58 @@ impl App {
+@@ -515,13 +516,58 @@ impl App {
          let bar = l.tabs;
          l.terminal_return = Rect::new(
              bar.right() - BUTTON,
@@ -83,7 +83,7 @@ index 7d334f5..5a05fb3 100644
      /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
      /// 让出这一块。
      ///
-@@ -524,7 +570,7 @@ impl App {
+@@ -539,7 +585,7 @@ impl App {
          let (tabs, w) = (l.tabs, full * share);
          l.preview = Rect::new(
              tabs.right() - w,
@@ -92,7 +92,7 @@ index 7d334f5..5a05fb3 100644
              w,
              BUTTON,
          );
-@@ -558,7 +604,7 @@ impl App {
+@@ -573,7 +619,7 @@ impl App {
          l.tabs.w -= (BUTTON + TAB_GAP) * share;
          Rect::new(
              tabs.right() - w,
@@ -102,7 +102,7 @@ index 7d334f5..5a05fb3 100644
              BUTTON,
          )
 diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
-index b55a0de..833a30a 100644
+index 800d31c..4ce4352 100644
 --- a/crates/winc-app/src/app/workspace/files.rs
 +++ b/crates/winc-app/src/app/workspace/files.rs
 @@ -76,6 +76,8 @@ pub struct TabBar {
@@ -115,10 +115,10 @@ index b55a0de..833a30a 100644
      ///
      /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
 diff --git a/crates/winc-app/src/theme.rs b/crates/winc-app/src/theme.rs
-index 40643f0..50dd1fc 100644
+index b6ceba1..7cbe1e7 100644
 --- a/crates/winc-app/src/theme.rs
 +++ b/crates/winc-app/src/theme.rs
-@@ -728,6 +728,12 @@ pub const TREE_INDENT: f32 = 16.0;
+@@ -733,6 +733,12 @@ pub const TREE_INDENT: f32 = 16.0;
  pub const TAB_HEIGHT: f32 = 26.0;
  /// 标签之间的间距。
  pub const TAB_GAP: f32 = 4.0;
@@ -132,10 +132,10 @@ index 40643f0..50dd1fc 100644
  pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
  /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index b21aff8..b644b84 100644
+index cc6dfee..2d7bd77 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
-@@ -208,6 +208,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -209,6 +209,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
          (tabs.view, tabs.new_tab, tabs.list) = (Rect::default(), Rect::default(), None);
          return;
      }
@@ -146,7 +146,7 @@ index b21aff8..b644b84 100644
      let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
      let button_y = area.y + (area.h - BUTTON) / 2.0;
  
-@@ -452,6 +456,206 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -454,6 +458,202 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
      draw_terminal_return(app, frame);
  }
  
@@ -229,13 +229,9 @@ index b21aff8..b644b84 100644
 +        tabs.list = list;
 +        tabs.content = x;
 +        tabs.scroll = 0.0;
++        tabs.revealed = None;
 +        tabs.widths.clear();
 +        tabs.widths.extend(labels.iter().map(|l| l.width));
-+        if let Some(active) = app.editor.active
-+            && grow[active] >= 1.0
-+        {
-+            tabs.revealed = Some(app.editor.documents[active].id);
-+        }
 +    }
 +
 +    let dragged = app.dragged_tab();
