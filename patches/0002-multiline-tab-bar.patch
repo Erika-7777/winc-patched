@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index f26fdbd..4010b27 100644
+index 3c1b555..819f72e 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
-@@ -64,7 +64,7 @@ impl App {
+@@ -89,7 +89,7 @@ impl App {
          }
  
          // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
@@ -12,18 +12,18 @@ index f26fdbd..4010b27 100644
          }
  
 diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index bc5c6f7..d743c62 100644
+index 625ba27..da284a0 100644
 --- a/crates/winc-app/src/app/lifecycle/window.rs
 +++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -468,6 +468,7 @@ impl App {
-             self.layout.search.y += top;
+@@ -565,6 +565,7 @@ impl App {
+             self.layout
+                 .place_picker(self.overlays.picker.hits.len().clamp(1, most), top);
          }
-         self.place_editor_parts();
 +        self.apply_multiline_tabs();
+         self.place_editor_parts();
          // 依附于触发位置的浮层在终端、窗格都排好以后再放。
          self.place_places();
-         self.place_git_picker();
-@@ -515,13 +516,58 @@ impl App {
+@@ -616,13 +617,49 @@ impl App {
          let bar = l.tabs;
          l.terminal_return = Rect::new(
              bar.right() - BUTTON,
@@ -54,24 +54,15 @@ index bc5c6f7..d743c62 100644
 +        }
 +        l.top_bar.h += extra;
 +        l.tabs.h += extra;
++        if l.plugin_toolbar.h > 0.0 {
++            l.plugin_toolbar.y += extra;
++        }
 +        l.editor.y += extra;
 +        l.editor.h = (l.editor.h - extra).max(0.0);
 +        l.gutter.y += extra;
 +        l.gutter.h = (l.gutter.h - extra).max(0.0);
 +        l.text.y += extra;
 +        l.text.h = (l.text.h - extra).max(0.0);
-+        if l.minimap.h > 0.0 {
-+            l.minimap.y += extra;
-+            l.minimap.h = (l.minimap.h - extra).max(0.0);
-+        }
-+        if l.split.h > 0.0 {
-+            l.split.y += extra;
-+            l.split.h = (l.split.h - extra).max(0.0);
-+        }
-+        if l.split_divider.h > 0.0 {
-+            l.split_divider.y += extra;
-+            l.split_divider.h = (l.split_divider.h - extra).max(0.0);
-+        }
 +        if l.search.h > 0.0 {
 +            l.search.y += extra;
 +        }
@@ -83,7 +74,7 @@ index bc5c6f7..d743c62 100644
      /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
      /// 让出这一块。
      ///
-@@ -539,7 +585,7 @@ impl App {
+@@ -640,7 +677,7 @@ impl App {
          let (tabs, w) = (l.tabs, full * share);
          l.preview = Rect::new(
              tabs.right() - w,
@@ -92,7 +83,7 @@ index bc5c6f7..d743c62 100644
              w,
              BUTTON,
          );
-@@ -573,7 +619,7 @@ impl App {
+@@ -674,7 +711,7 @@ impl App {
          l.tabs.w -= (BUTTON + TAB_GAP) * share;
          Rect::new(
              tabs.right() - w,
@@ -101,8 +92,30 @@ index bc5c6f7..d743c62 100644
              w,
              BUTTON,
          )
+diff --git a/crates/winc-app/src/app/plugins/interface/bars.rs b/crates/winc-app/src/app/plugins/interface/bars.rs
+index 8929864..68af6a2 100644
+--- a/crates/winc-app/src/app/plugins/interface/bars.rs
++++ b/crates/winc-app/src/app/plugins/interface/bars.rs
+@@ -7,7 +7,7 @@ use super::icons::{ICON_EDGE, tinted};
+ use super::overflow::{MORE_BUTTON, place_toolbar};
+ use super::selection::SelectionKey;
+ use super::*;
+-use crate::theme::{BUTTON, BUTTON_SMALL, TAB_GAP};
++use crate::theme::{BUTTON, BUTTON_SMALL, TAB_GAP, TOP_BAR};
+ 
+ type ButtonId = (ButtonLocation, usize);
+ 
+@@ -330,7 +330,7 @@ impl App {
+             if area.w < button.width + reserve {
+                 break;
+             }
+-            let y = area.y + (area.h - BUTTON) / 2.0;
++            let y = area.y + (TOP_BAR - BUTTON) / 2.0;
+             let rect = Rect::new(area.right() - button.width, y, button.width, BUTTON);
+             area.w -= button.width + TAB_GAP;
+             ui.tab_rects.push((rect, button.index));
 diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
-index 800d31c..4ce4352 100644
+index 2c9a27a..10cf2f8 100644
 --- a/crates/winc-app/src/app/workspace/files.rs
 +++ b/crates/winc-app/src/app/workspace/files.rs
 @@ -76,6 +76,8 @@ pub struct TabBar {
@@ -115,10 +128,10 @@ index 800d31c..4ce4352 100644
      ///
      /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
 diff --git a/crates/winc-app/src/theme.rs b/crates/winc-app/src/theme.rs
-index b6ceba1..7cbe1e7 100644
+index 48ec7b3..a485888 100644
 --- a/crates/winc-app/src/theme.rs
 +++ b/crates/winc-app/src/theme.rs
-@@ -733,6 +733,12 @@ pub const TREE_INDENT: f32 = 16.0;
+@@ -729,6 +729,12 @@ pub const TREE_INDENT: f32 = 16.0;
  pub const TAB_HEIGHT: f32 = 26.0;
  /// 标签之间的间距。
  pub const TAB_GAP: f32 = 4.0;
@@ -132,10 +145,10 @@ index b6ceba1..7cbe1e7 100644
  pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
  /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index cc6dfee..2d7bd77 100644
+index 95142a0..c1db2b7 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
-@@ -209,6 +209,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -235,6 +235,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
          (tabs.view, tabs.new_tab, tabs.list) = (Rect::default(), Rect::default(), None);
          return;
      }
@@ -146,7 +159,7 @@ index cc6dfee..2d7bd77 100644
      let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
      let button_y = area.y + (area.h - BUTTON) / 2.0;
  
-@@ -454,6 +458,202 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -518,6 +522,240 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
      draw_terminal_return(app, frame);
  }
  
@@ -247,6 +260,9 @@ index cc6dfee..2d7bd77 100644
 +            && dragged.is_none_or(|(id, _)| id != app.editor.documents[index].id)
 +    };
 +    let mut lifted: Option<(usize, usize, f32)> = None;
++    let mut rename = app.tabs.rename.take();
++    let mut rename_rect = None;
++    let mut rename_caret = None;
 +
 +    for (index, ((doc, label), &(r, rx, rw))) in app
 +        .editor
@@ -288,19 +304,48 @@ index cc6dfee..2d7bd77 100644
 +            let clip = Rect::new(tab.x, tab.y, tab.w, tab.h).intersect(area);
 +            let full = Rect::new(tab.x, tab.y, tab.w / g.max(0.01), tab.h);
 +            frame.with_opacity(reveal(g), |frame| {
-+                let mut hit = draw_tab(app, frame, index, full, label, clip);
++                let mut hit = draw_tab(
++                    app,
++                    frame,
++                    index,
++                    full,
++                    label,
++                    clip,
++                    (&mut rename, &mut rename_rect, &mut rename_caret),
++                );
 +                hit.tab = tab;
 +                hits.push(hit);
 +            });
 +            continue;
 +        }
-+        hits.push(draw_tab(app, frame, index, tab, label, area));
++        hits.push(draw_tab(
++            app,
++            frame,
++            index,
++            tab,
++            label,
++            area,
++            (&mut rename, &mut rename_rect, &mut rename_caret),
++        ));
 +    }
 +
 +    if let Some((index, r, left)) = lifted {
 +        let top = area.y + TAB_INSET + r as f32 * TAB_ROW_STEP;
 +        let tab = Rect::new(left, top, labels[index].width.min(area.w), TAB_HEIGHT);
-+        hits.push(draw_tab(app, frame, index, tab, &labels[index], area));
++        hits.push(draw_tab(
++            app,
++            frame,
++            index,
++            tab,
++            &labels[index],
++            area,
++            (&mut rename, &mut rename_rect, &mut rename_caret),
++        ));
++    }
++    app.tabs.rename = rename;
++    app.tabs.rename_rect = rename_rect;
++    if rename_caret.is_some() {
++        app.ime.cursor = rename_caret;
 +    }
 +
 +    {
@@ -338,6 +383,12 @@ index cc6dfee..2d7bd77 100644
 +    draw_preview_button(app, frame);
 +    draw_browser_button(app, frame);
 +    draw_run_button(app, frame);
++    crate::view::plugin_buttons::draw_placed_buttons(
++        app,
++        frame,
++        winc_config::plugin::ButtonLocation::TabBar,
++        app.layout.top_bar,
++    );
 +    draw_terminal_return(app, frame);
 +
 +    if relayout_needed {
