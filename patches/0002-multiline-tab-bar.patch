@@ -1,8 +1,8 @@
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index 3c1b555..819f72e 100644
+index 0f49d65..a96d2e9 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
-@@ -89,7 +89,7 @@ impl App {
+@@ -90,7 +90,7 @@ impl App {
          }
  
          // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
@@ -11,11 +11,11 @@ index 3c1b555..819f72e 100644
              self.request_redraw();
          }
  
-diff --git a/crates/winc-app/src/app/lifecycle/window.rs b/crates/winc-app/src/app/lifecycle/window.rs
-index 625ba27..da284a0 100644
---- a/crates/winc-app/src/app/lifecycle/window.rs
-+++ b/crates/winc-app/src/app/lifecycle/window.rs
-@@ -565,6 +565,7 @@ impl App {
+diff --git a/crates/winc-app/src/app/lifecycle/window/layout.rs b/crates/winc-app/src/app/lifecycle/window/layout.rs
+index 30db770..740c6b2 100644
+--- a/crates/winc-app/src/app/lifecycle/window/layout.rs
++++ b/crates/winc-app/src/app/lifecycle/window/layout.rs
+@@ -118,6 +118,7 @@ impl App {
              self.layout
                  .place_picker(self.overlays.picker.hits.len().clamp(1, most), top);
          }
@@ -23,7 +23,7 @@ index 625ba27..da284a0 100644
          self.place_editor_parts();
          // 依附于触发位置的浮层在终端、窗格都排好以后再放。
          self.place_places();
-@@ -616,13 +617,49 @@ impl App {
+@@ -169,13 +170,49 @@ impl App {
          let bar = l.tabs;
          l.terminal_return = Rect::new(
              bar.right() - BUTTON,
@@ -74,7 +74,7 @@ index 625ba27..da284a0 100644
      /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
      /// 让出这一块。
      ///
-@@ -640,7 +677,7 @@ impl App {
+@@ -193,7 +230,7 @@ impl App {
          let (tabs, w) = (l.tabs, full * share);
          l.preview = Rect::new(
              tabs.right() - w,
@@ -83,7 +83,7 @@ index 625ba27..da284a0 100644
              w,
              BUTTON,
          );
-@@ -674,7 +711,7 @@ impl App {
+@@ -227,7 +264,7 @@ impl App {
          l.tabs.w -= (BUTTON + TAB_GAP) * share;
          Rect::new(
              tabs.right() - w,
@@ -93,19 +93,19 @@ index 625ba27..da284a0 100644
              BUTTON,
          )
 diff --git a/crates/winc-app/src/app/plugins/interface/bars.rs b/crates/winc-app/src/app/plugins/interface/bars.rs
-index 8929864..68af6a2 100644
+index 021c430..0378fc6 100644
 --- a/crates/winc-app/src/app/plugins/interface/bars.rs
 +++ b/crates/winc-app/src/app/plugins/interface/bars.rs
 @@ -7,7 +7,7 @@ use super::icons::{ICON_EDGE, tinted};
  use super::overflow::{MORE_BUTTON, place_toolbar};
  use super::selection::SelectionKey;
  use super::*;
--use crate::theme::{BUTTON, BUTTON_SMALL, TAB_GAP};
-+use crate::theme::{BUTTON, BUTTON_SMALL, TAB_GAP, TOP_BAR};
+-use winc_theme::{BUTTON, BUTTON_SMALL, TAB_GAP};
++use winc_theme::{BUTTON, BUTTON_SMALL, TAB_GAP, TOP_BAR};
  
  type ButtonId = (ButtonLocation, usize);
  
-@@ -330,7 +330,7 @@ impl App {
+@@ -334,7 +334,7 @@ impl App {
              if area.w < button.width + reserve {
                  break;
              }
@@ -115,10 +115,10 @@ index 8929864..68af6a2 100644
              area.w -= button.width + TAB_GAP;
              ui.tab_rects.push((rect, button.index));
 diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
-index 2c9a27a..10cf2f8 100644
+index a8cb69c..331d03d 100644
 --- a/crates/winc-app/src/app/workspace/files.rs
 +++ b/crates/winc-app/src/app/workspace/files.rs
-@@ -76,6 +76,8 @@ pub struct TabBar {
+@@ -78,6 +78,8 @@ pub struct TabBar {
      pub content: f32,
      /// 每个标签的宽度（逻辑像素），顺序与标签一致。
      pub widths: Vec<f32>,
@@ -127,28 +127,11 @@ index 2c9a27a..10cf2f8 100644
      /// 用鼠标关闭标签时锁定的宽度：关掉的标签的下标和宽度。
      ///
      /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
-diff --git a/crates/winc-app/src/theme.rs b/crates/winc-app/src/theme.rs
-index 48ec7b3..a485888 100644
---- a/crates/winc-app/src/theme.rs
-+++ b/crates/winc-app/src/theme.rs
-@@ -729,6 +729,12 @@ pub const TREE_INDENT: f32 = 16.0;
- pub const TAB_HEIGHT: f32 = 26.0;
- /// 标签之间的间距。
- pub const TAB_GAP: f32 = 4.0;
-+/// 多行标签栏的行间距。
-+pub const TAB_ROW_GAP: f32 = 4.0;
-+/// 多行标签栏相邻两行的步长。
-+pub const TAB_ROW_STEP: f32 = TAB_HEIGHT + TAB_ROW_GAP;
-+/// 多行标签栏最多显示的行数。
-+pub const TAB_MAX_ROWS: usize = 6;
- /// 第一个文件标签离标签栏左边的距离（逻辑像素），与标签上下的留白相同。
- pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
- /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index 95142a0..c1db2b7 100644
+index 196aa3b..29c65a6 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
-@@ -235,6 +235,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -237,6 +237,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
          (tabs.view, tabs.new_tab, tabs.list) = (Rect::default(), Rect::default(), None);
          return;
      }
@@ -159,7 +142,7 @@ index 95142a0..c1db2b7 100644
      let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
      let button_y = area.y + (area.h - BUTTON) / 2.0;
  
-@@ -518,6 +522,240 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -520,6 +524,240 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
      draw_terminal_return(app, frame);
  }
  
@@ -400,3 +383,20 @@ index 95142a0..c1db2b7 100644
  /// 当前标签是终端或日志时，绘制标签栏右端的「移至面板」按钮（`Layout::terminal_return`）。
  fn draw_terminal_return(app: &App, frame: &mut Frame<'_>) {
      let button = app.layout.terminal_return;
+diff --git a/crates/winc-theme/src/lib.rs b/crates/winc-theme/src/lib.rs
+index 2e88345..a9cadd3 100644
+--- a/crates/winc-theme/src/lib.rs
++++ b/crates/winc-theme/src/lib.rs
+@@ -856,6 +856,12 @@ pub const TREE_INDENT: f32 = 16.0;
+ pub const TAB_HEIGHT: f32 = 26.0;
+ /// 标签之间的间距。
+ pub const TAB_GAP: f32 = 4.0;
++/// 多行标签栏的行间距。
++pub const TAB_ROW_GAP: f32 = 4.0;
++/// 多行标签栏相邻两行的步长。
++pub const TAB_ROW_STEP: f32 = TAB_HEIGHT + TAB_ROW_GAP;
++/// 多行标签栏最多显示的行数。
++pub const TAB_MAX_ROWS: usize = 6;
+ /// 第一个文件标签离标签栏左边的距离（逻辑像素），与标签上下的留白相同。
+ pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
+ /// 关掉「完整显示文件名」（`editor.fullTabNames`）时标签的最大宽度。
