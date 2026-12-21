@@ -8,12 +8,7 @@
 
 ## 包含的功能补丁
 
-### 1. 当前行追溯改为 `Ctrl + 左键` 跳转 Git 日志
-- 补丁：[patches/0001-inline-blame-require-ctrl-click.patch](patches/0001-inline-blame-require-ctrl-click.patch)
-- 鼠标悬停在行尾当前行追溯时仍显示完整提交说明提示，但未按修饰键时保持文本光标，直接左键点击按普通编辑区定位光标/选区处理，不再误跳 Git 日志。
-- 按住 `Ctrl`（macOS 为 `⌘`）悬停时即时切换为手型光标，左键点击即可跳转到 Git 日志并选中该提交。
-
-### 2. 顶部文件标签页多行显示
+### 1. 顶部文件标签页多行显示
 - 补丁：[patches/0002-multiline-tab-bar.patch](patches/0002-multiline-tab-bar.patch)
 - 打开多个文件时，顶部标签栏按可用宽度自动换行显示，不再依赖横向滚动隐藏标签。
 - 顶栏高度随行数自动扩展并顺推下方编辑区与浮层，右侧工具按钮和窗口控制按钮保持对齐在第一行。
@@ -65,12 +60,6 @@ chmod +x ./apply-patch.sh
 
 ```bash
 cd /path/to/winc
-git apply /path/to/patches/0001-inline-blame-require-ctrl-click.patch
+git apply /path/to/patches/0002-multiline-tab-bar.patch
 cargo build --release
-```
-
-运行相关测试验证（需 Rust 工具链）：
-
-```bash
-cargo test -p winc-app inline_blame_hover_shows_full_commit_and_click_opens_log
 ```

@@ -86,11 +86,6 @@ jobs:
         run: |
           for patch in "$PWD"/patches/*.patch; do
             name="$(basename "$patch")"
-            if [[ "$name" == "0001-inline-blame-require-ctrl-click.patch" ]] && \
-               grep -q "Target::InlineBlame(line) if self.command_held()" winc-upstream/crates/winc-app/src/app/input/mouse/click.rs; then
-              echo "Skipping ${name}: upstream already requires primary modifier for inline blame click."
-              continue
-            fi
             echo "Applying ${name}..."
             if git -C winc-upstream apply --check "$patch" 2>/dev/null; then
               git -C winc-upstream apply "$patch"
@@ -259,7 +254,6 @@ jobs:
           NOTES="基于上游 [DEEIX-AI/winc ${UPSTREAM_TAG}](https://github.com/DEEIX-AI/winc/releases/tag/${UPSTREAM_TAG}) 自动应用补丁构建。
 
           ### 包含补丁
-          - \`0001-inline-blame-require-ctrl-click.patch\`：当前行追溯改为按住 \`Ctrl + 左键\`（macOS 为 \`⌘ + 左键\`）才跳转 Git 日志，普通左键点击按编辑区定位光标处理。
           - \`0002-multiline-tab-bar.patch\`：顶部文件标签页支持多行自动换行显示（最多 6 行且不超过编辑区高度的 40%，超出时在最后一行右端显示「⌄」列表按钮）。
 
           ### 附件说明
