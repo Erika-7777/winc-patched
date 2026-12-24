@@ -1,5 +1,5 @@
 diff --git a/crates/winc-app/src/app/input/mouse/drag.rs b/crates/winc-app/src/app/input/mouse/drag.rs
-index 0f49d65..a96d2e9 100644
+index 3bfa1e8..e72a14a 100644
 --- a/crates/winc-app/src/app/input/mouse/drag.rs
 +++ b/crates/winc-app/src/app/input/mouse/drag.rs
 @@ -90,7 +90,7 @@ impl App {
@@ -12,10 +12,10 @@ index 0f49d65..a96d2e9 100644
          }
  
 diff --git a/crates/winc-app/src/app/lifecycle/window/layout.rs b/crates/winc-app/src/app/lifecycle/window/layout.rs
-index 30db770..740c6b2 100644
+index 4439476..90ce5cc 100644
 --- a/crates/winc-app/src/app/lifecycle/window/layout.rs
 +++ b/crates/winc-app/src/app/lifecycle/window/layout.rs
-@@ -118,6 +118,7 @@ impl App {
+@@ -120,6 +120,7 @@ impl App {
              self.layout
                  .place_picker(self.overlays.picker.hits.len().clamp(1, most), top);
          }
@@ -23,7 +23,7 @@ index 30db770..740c6b2 100644
          self.place_editor_parts();
          // 依附于触发位置的浮层在终端、窗格都排好以后再放。
          self.place_places();
-@@ -169,13 +170,49 @@ impl App {
+@@ -170,13 +171,49 @@ impl App {
          let bar = l.tabs;
          l.terminal_return = Rect::new(
              bar.right() - BUTTON,
@@ -74,7 +74,7 @@ index 30db770..740c6b2 100644
      /// 当前文件能预览（SVG）时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
      /// 让出这一块。
      ///
-@@ -193,7 +230,7 @@ impl App {
+@@ -194,7 +231,7 @@ impl App {
          let (tabs, w) = (l.tabs, full * share);
          l.preview = Rect::new(
              tabs.right() - w,
@@ -83,7 +83,7 @@ index 30db770..740c6b2 100644
              w,
              BUTTON,
          );
-@@ -227,7 +264,7 @@ impl App {
+@@ -232,7 +269,7 @@ impl App {
          l.tabs.w -= (BUTTON + TAB_GAP) * share;
          Rect::new(
              tabs.right() - w,
@@ -93,19 +93,19 @@ index 30db770..740c6b2 100644
              BUTTON,
          )
 diff --git a/crates/winc-app/src/app/plugins/interface/bars.rs b/crates/winc-app/src/app/plugins/interface/bars.rs
-index 021c430..0378fc6 100644
+index 5d3429b..f630b1f 100644
 --- a/crates/winc-app/src/app/plugins/interface/bars.rs
 +++ b/crates/winc-app/src/app/plugins/interface/bars.rs
-@@ -7,7 +7,7 @@ use super::icons::{ICON_EDGE, tinted};
- use super::overflow::{MORE_BUTTON, place_toolbar};
+@@ -8,7 +8,7 @@ use super::overflow::{MORE_BUTTON, place_toolbar};
  use super::selection::SelectionKey;
  use super::*;
+ use crate::app::bar_buttons::PLACED;
 -use winc_theme::{BUTTON, BUTTON_SMALL, TAB_GAP};
 +use winc_theme::{BUTTON, BUTTON_SMALL, TAB_GAP, TOP_BAR};
  
  type ButtonId = (ButtonLocation, usize);
  
-@@ -334,7 +334,7 @@ impl App {
+@@ -343,7 +343,7 @@ impl App {
              if area.w < button.width + reserve {
                  break;
              }
@@ -115,10 +115,10 @@ index 021c430..0378fc6 100644
              area.w -= button.width + TAB_GAP;
              ui.tab_rects.push((rect, button.index));
 diff --git a/crates/winc-app/src/app/workspace/files.rs b/crates/winc-app/src/app/workspace/files.rs
-index a8cb69c..331d03d 100644
+index e04bdf0..bb5de52 100644
 --- a/crates/winc-app/src/app/workspace/files.rs
 +++ b/crates/winc-app/src/app/workspace/files.rs
-@@ -78,6 +78,8 @@ pub struct TabBar {
+@@ -82,6 +82,8 @@ pub struct TabBar {
      pub content: f32,
      /// 每个标签的宽度（逻辑像素），顺序与标签一致。
      pub widths: Vec<f32>,
@@ -128,7 +128,7 @@ index a8cb69c..331d03d 100644
      ///
      /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
 diff --git a/crates/winc-app/src/view/workspace/top_bar.rs b/crates/winc-app/src/view/workspace/top_bar.rs
-index 196aa3b..29c65a6 100644
+index 9a70e33..c44f039 100644
 --- a/crates/winc-app/src/view/workspace/top_bar.rs
 +++ b/crates/winc-app/src/view/workspace/top_bar.rs
 @@ -237,6 +237,10 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
@@ -142,7 +142,7 @@ index 196aa3b..29c65a6 100644
      let top = area.y + (area.h - TAB_HEIGHT) / 2.0;
      let button_y = area.y + (area.h - BUTTON) / 2.0;
  
-@@ -520,6 +524,240 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
+@@ -518,6 +522,238 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
      draw_terminal_return(app, frame);
  }
  
@@ -364,9 +364,7 @@ index 196aa3b..29c65a6 100644
 +
 +    app.hits.tabs = hits;
 +    draw_preview_button(app, frame);
-+    draw_browser_button(app, frame);
-+    draw_run_button(app, frame);
-+    crate::view::plugin_buttons::draw_placed_buttons(
++    crate::view::bar_buttons::draw_placed_buttons(
 +        app,
 +        frame,
 +        winc_config::plugin::ButtonLocation::TabBar,
